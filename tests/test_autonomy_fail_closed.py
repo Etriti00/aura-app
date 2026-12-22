@@ -32,12 +32,19 @@ def _queue_raises():
     return ctrl
 
 
+def _queue_returns_error():
+    ctrl = _returning({"success": True, "data": {"allowed": False, "needs_approval": True}})
+    ctrl.queue_for_approval.return_value = {"success": False, "error": "db is locked"}
+    return ctrl
+
+
 BROKEN_CONTROLLERS = {
     "check_raises": _raising,
     "check_returns_error": lambda: _returning({"success": False, "error": "db is locked"}),
     "check_returns_empty": lambda: _returning({}),
     "check_returns_none": lambda: _returning(None),
     "queue_raises": _queue_raises,
+    "queue_returns_error": _queue_returns_error,
 }
 
 
@@ -65,6 +72,7 @@ class TestOrchestratorFailsClosed:
         result = orch._check_autonomy("send_email", {"autonomy": broken_controller})
         assert result is not None  # None means "allowed"
         assert result["success"] is False
+        assert not result.get("approval_queued")
 
     def test_allowed_action_still_passes(self, db_full):
         orch = OrchestratorEngine(db_full, KeyVault())

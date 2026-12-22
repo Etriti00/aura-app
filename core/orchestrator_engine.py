@@ -1186,6 +1186,8 @@ class OrchestratorEngine:
                 return None  # Allowed
             if check.get("data", {}).get("needs_approval"):
                 q = autonomy.queue_for_approval(action_type, description=description)
+                if not q.get("data"):
+                    raise RuntimeError(f"could not queue for approval: {q.get('error')}")
                 return {
                     "success": False,
                     "error": f"Action '{action_type}' requires approval at current autonomy level",

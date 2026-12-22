@@ -255,13 +255,15 @@ class AgentEngine:
                         raise RuntimeError(perm.get("error") or "no result from permission check")
                     perm_data = perm.get("data", {})
                     if not perm_data.get("allowed"):
-                        self.autonomy_controller.queue_for_approval(
+                        queued = self.autonomy_controller.queue_for_approval(
                             action_type=task_type,
                             description=f"Agent '{agent_name}' wants to run '{task_type}'",
                             payload=payload,
                             agent_id=agent_id,
                             lead_id=payload.get("lead_id"),
                         )
+                        if not queued.get("data"):
+                            raise RuntimeError(f"could not queue for approval: {queued.get('error')}")
                         # Return the task as pending approval
                         with self.db_manager.session_scope() as session:
                             task_obj = session.query(AgentTask).filter_by(id=task_id).first()
