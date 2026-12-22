@@ -187,5 +187,8 @@ class AutonomyController:
         """Get cached level or fetch from DB."""
         if self._cached_level is None:
             result = self.get_autonomy_level()
-            return result.get("data", {}).get("level", "supervised")
+            if not result.get("success"):
+                # Don't guess a level: it could be looser than the user's setting
+                raise RuntimeError(f"Could not read autonomy level: {result.get('error')}")
+            return result["data"]["level"]
         return self._cached_level
