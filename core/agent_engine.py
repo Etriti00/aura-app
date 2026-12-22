@@ -247,12 +247,14 @@ class AgentEngine:
                 except Exception:
                     pass
 
-            # ── Autonomy gate: check permission before executing ──
+            # ── Autonomy gate: check permission before executing (fails closed) ──
             if self.autonomy_controller:
                 try:
                     perm = self.autonomy_controller.check_permission(task_type)
+                    if not perm.get("data"):
+                        raise RuntimeError(perm.get("error") or "no result from permission check")
                     perm_data = perm.get("data", {})
-                    if perm_data.get("needs_approval") and not perm_data.get("allowed"):
+                    if not perm_data.get("allowed"):
                         self.autonomy_controller.queue_for_approval(
                             action_type=task_type,
                             description=f"Agent '{agent_name}' wants to run '{task_type}'",
@@ -276,7 +278,16 @@ class AgentEngine:
                             "task_id": task_id,
                         }
                 except Exception as e:
-                    logger.debug(f"Autonomy check failed, proceeding: {e}")
+                    logger.error(f"Autonomy check failed, blocking '{task_type}': {e}")
+                    error = f"Task '{task_type}' blocked: autonomy check failed"
+                    with self.db_manager.session_scope() as session:
+                        task_obj = session.query(AgentTask).filter_by(id=task_id).first()
+                        if task_obj:
+                            task_obj.status = "failed"
+                            task_obj.error = f"{error}: {e}"[:1000]
+                            task_obj.completed_at = datetime.utcnow()
+                    # Handled below: releases the agent and logs the failure
+                    raise RuntimeError(error) from e
 
             # Execute via router if available
             result_data = None

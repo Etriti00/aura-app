@@ -1171,12 +1171,17 @@ class OrchestratorEngine:
 
     def _check_autonomy(self, action_type: str, engines: dict,
                         description: str = "") -> dict | None:
-        """Check autonomy permission. Returns None if allowed, or a blocked result dict."""
+        """
+        Check autonomy permission. Returns None if allowed, or a blocked result dict.
+        Fails closed: if the check errors, the action is blocked.
+        """
         autonomy = engines.get("autonomy")
         if not autonomy:
             return None  # No autonomy controller → allow
         try:
             check = autonomy.check_permission(action_type)
+            if not check.get("data"):
+                raise RuntimeError(check.get("error") or "no result from permission check")
             if check.get("data", {}).get("allowed"):
                 return None  # Allowed
             if check.get("data", {}).get("needs_approval"):
@@ -1192,8 +1197,11 @@ class OrchestratorEngine:
                 "error": f"Action '{action_type}' is blocked at current autonomy level",
             }
         except Exception as e:
-            logger.debug(f"Autonomy check failed: {e}")
-            return None  # Fail open on error
+            logger.error(f"Autonomy check failed, blocking '{action_type}': {e}")
+            return {
+                "success": False,
+                "error": f"Action '{action_type}' blocked: autonomy check failed",
+            }
 
     def _get_api_keys(self, settings) -> dict:
         """Decrypt API keys from settings, falling back to subscription tokens."""
